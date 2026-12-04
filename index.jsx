@@ -51,6 +51,11 @@ function schemaTokens(estTokens) {
   return `~${value}`
 }
 
+// Ask the shell to open one Settings section (a known section id).
+function openSettings(section) {
+  window.parent.postMessage({ type: 'moebius:open-settings', section }, '*')
+}
+
 // A Google Cloud connection uses the link-and-code Google sign-in, not the
 // standard popup. The platform flags it with oauth_flavor === 'gcloud'.
 function isGoogleCloud(connection) {
@@ -218,7 +223,13 @@ function ListScreen({ ctx }) {
                   </span>
                 </span>
               </button>
-              {connection.status === 'oauth_required' ? (
+              {connection.status === 'oauth_required' && connection.managed_by ? (
+                <button type="button" className="cx-btn cx-btn--primary cx-signin-btn"
+                  title={`Signed in from ${connection.managed_by.name}`}
+                  onClick={() => openSettings(connection.managed_by.settings_section)}>
+                  Open Settings
+                </button>
+              ) : connection.status === 'oauth_required' ? (
                 <button type="button" className="cx-btn cx-btn--primary cx-signin-btn"
                   disabled={pending || signingInId === connection.id}
                   onClick={() => signIn(connection)}>
@@ -384,6 +395,28 @@ function DetailScreen({ ctx }) {
               Keep
             </button>
           </div>
+        ) : connection.managed_by ? (
+          // Set up and owned by a settings area (for example Settings › Google,
+          // which signs several services in at once): its sign-in, credentials
+          // and removal happen there, so acting on this one alone can't split it.
+          <>
+            <div className="cx-notice">
+              Part of your {connection.managed_by.connection} connection, managed in {connection.managed_by.name}.
+            </div>
+            <div className="cx-detail-actions">
+              <button type="button" className="cx-btn cx-btn--primary"
+                onClick={() => openSettings(connection.managed_by.settings_section)}>
+                Open {connection.managed_by.name}
+              </button>
+              {connection.status === 'error' && (
+                <button type="button" className="cx-btn"
+                  disabled={pending || checking}
+                  onClick={() => recheck(connection)}>
+                  {pending || checking ? 'Checking…' : 'Check again'}
+                </button>
+              )}
+            </div>
+          </>
         ) : (
           <div className="cx-detail-actions">
             {connection.status === 'oauth_required' && (
