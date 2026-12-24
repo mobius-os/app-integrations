@@ -83,9 +83,8 @@ export const CSS = `
   transition: background .18s, border-color .18s; padding: 0; }
 .cx-switch span { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px;
   border-radius: 50%; background: var(--muted); transition: transform .18s, background .18s; }
-.cx-switch.is-on { background: color-mix(in srgb, var(--green) 30%, transparent);
-  border-color: color-mix(in srgb, var(--green) 55%, var(--border)); }
-.cx-switch.is-on span { transform: translateX(18px); background: var(--green); }
+.cx-switch.is-on { background: var(--accent); border-color: var(--accent); }
+.cx-switch.is-on span { transform: translateX(18px); background: var(--accent-fg); }
 .cx-switch:disabled { opacity: .5; cursor: default; }
 
 .cx-empty { display: flex; flex-direction: column; align-items: center; gap: 10px;
