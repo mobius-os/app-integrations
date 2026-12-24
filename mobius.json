@@ -27,5 +27,33 @@
     "suggestions.js",
     "integrations.md",
     "icon.png"
-  ]
+  ],
+  "store": {
+    "category": "developer",
+    "tagline": "Give your agent remote tools, with their size in view.",
+    "description": "Add remote MCP services once and both agent runtimes can use them — with live health, tool-schema size estimates, and curated suggestions.",
+    "keywords": [
+      "mcp",
+      "integrations",
+      "connectors",
+      "remote tools",
+      "agent capabilities",
+      "tool cost",
+      "agents",
+      "manage integrations",
+      "verified suggestions"
+    ],
+    "screenshots": [
+      {
+        "src": "static/store/connections-screen.webp",
+        "alt": "Standalone Integrations app screen",
+        "label": "See connected tools and their availability at a glance."
+      },
+      {
+        "src": "static/store/integrations-suggestions-screen.webp",
+        "alt": "Integrations suggestions listing provider-published services with their sign-in needs and catalog size",
+        "label": "Add a checked service from curated suggestions."
+      }
+    ]
+  }
 }
