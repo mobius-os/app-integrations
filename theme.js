@@ -7,7 +7,9 @@ export const CSS = `
   font-family: var(--font); -webkit-font-smoothing: antialiased; }
 .cx-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 14px 16px 40px;
   width: 100%; max-width: 760px; margin-inline: auto;
-  display: flex; flex-direction: column; gap: 10px; word-break: break-word; overflow-wrap: anywhere; }
+  display: flex; flex-direction: column; gap: 10px; word-break: break-word; overflow-wrap: anywhere;
+  scrollbar-width: none; }
+.cx-scroll::-webkit-scrollbar { display: none; }
 .cx-scroll > * { flex-shrink: 0; }
 
 .cx-header { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
@@ -19,12 +21,12 @@ export const CSS = `
 .cx-brand-icon { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px;
   object-fit: contain; display: block; }
 .cx-brand-fallback { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px;
-  display: grid; place-items: center; color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  display: grid; place-items: center; color: var(--text);
+  background: var(--surface-2, var(--surface)); }
 .cx-back { flex: 0 0 auto; min-width: 40px; min-height: 40px; border: 0; border-radius: 10px;
   background: transparent; color: var(--muted); font-size: 19px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; }
-.cx-back:hover { color: var(--text); background: var(--surface-2, var(--bg)); }
+@media (hover: hover) { .cx-back:hover { color: var(--text); background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); } }
 .cx-brand-text { min-width: 0; line-height: 1.15; }
 .cx-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.015em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -32,24 +34,36 @@ export const CSS = `
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .cx-header-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 
+/* Plain buttons are outlined secondaries; the primary is a neutral fill with a
+   bold label, so purple stays for marks that carry state. */
 .cx-btn { min-height: 40px; padding: 8px 15px; border-radius: 10px; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text); font-family: var(--font); font-size: 13px;
-  font-weight: 650; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text); font-family: var(--font); font-size: 13px;
+  font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   gap: 6px; transition: background .15s, color .15s, border-color .15s, opacity .15s; }
 .cx-btn:disabled { opacity: .55; cursor: default; }
-.cx-btn--primary { background: var(--accent-fill, var(--accent)); border-color: var(--accent-fill, var(--accent)); color: var(--accent-fg); }
+.cx-btn--primary { background: var(--btn-fill, var(--surface-2)); border-color: transparent; color: var(--text);
+  font-weight: 700; box-shadow: inset 0 0 0 1px var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent)); }
 .cx-btn--danger { background: color-mix(in srgb, var(--danger) 14%, transparent);
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); color: var(--danger); }
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); color: var(--danger-text, var(--danger)); }
 .cx-btn--ghost { background: transparent; }
+@media (hover: hover) {
+  .cx-btn:hover:not(:disabled) { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); }
+  .cx-btn--primary:hover:not(:disabled) { background: var(--btn-fill-hover, color-mix(in srgb, var(--surface-2) 88%, var(--text))); }
+  .cx-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 20%, transparent); }
+}
 
-.cx-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px 8px 0;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+/* The integration list: plain rows split by hairlines, no perimeter box. */
+.cx-list { display: flex; flex-direction: column; }
+.cx-card { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 6px 8px 0;
+  background: transparent; border: 0; border-radius: 10px;
   font-family: var(--font); color: var(--text);
-  transition: border-color .15s, background .15s; }
-.cx-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+  transition: background .15s; }
+.cx-card + .cx-card::before { content: ''; position: absolute; top: 0; left: 6px; right: 6px;
+  border-top: 1px solid var(--border); }
+@media (hover: hover) { .cx-card:hover { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); } }
 .cx-card-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
-  padding: 5px 0 5px 14px; border: 0; background: transparent; text-align: left;
-  cursor: pointer; font-family: var(--font); color: var(--text); border-radius: 12px 0 0 12px; }
+  padding: 5px 0 5px 6px; border: 0; background: transparent; text-align: left;
+  cursor: pointer; font-family: var(--font); color: var(--text); border-radius: 10px 0 0 10px; }
 .cx-card.is-off .cx-card-name, .cx-card.is-off .cx-card-meta { opacity: .6; }
 .cx-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; margin-top: 1px; }
 .cx-dot--green { background: var(--green); }
@@ -61,7 +75,7 @@ export const CSS = `
 .cx-card-endpoint { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
 .cx-card-meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.cx-card-meta .is-warn { color: var(--danger); font-weight: 600; }
+.cx-card-meta .is-warn { color: var(--danger-text, var(--danger)); font-weight: 600; }
 .cx-chevron { flex: 0 0 auto; color: var(--muted); font-size: 16px; }
 
 .cx-switch { flex: 0 0 auto; position: relative; width: 44px; height: 26px; border-radius: 13px;
@@ -77,9 +91,8 @@ export const CSS = `
 .cx-empty { display: flex; flex-direction: column; align-items: center; gap: 10px;
   padding: 44px 24px; text-align: center; color: var(--muted); }
 .cx-empty-glyph { width: 64px; height: 64px; display: grid; place-items: center;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
-  border-radius: 18px; color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent); opacity: 1; }
+  border-radius: 18px; color: var(--text);
+  background: var(--surface-2, var(--surface)); opacity: 1; }
 .cx-empty-title { font-size: 15px; font-weight: 650; color: var(--text); margin: 0; }
 .cx-empty p { margin: 0; font-size: 13px; line-height: 1.5; max-width: 340px; }
 
@@ -87,13 +100,13 @@ export const CSS = `
   background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
 .cx-notice--danger { border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
   background: color-mix(in srgb, var(--danger) 8%, var(--surface)); color: var(--text); }
-.cx-notice--accent { border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: var(--text); }
-.cx-notice a, .cx-notice button.cx-linklike { color: var(--accent); font-weight: 650; }
+/* An informational notice: neutral surface, full-strength text. */
+.cx-notice--accent { color: var(--text); }
+.cx-notice a, .cx-notice button.cx-linklike { color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
 .cx-linklike { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
 .cx-fresh-toggle { display: block; margin: 12px auto 0; color: var(--muted);
   font-size: 13px; font-weight: 600; }
-.cx-fresh-toggle:hover { color: var(--accent); }
+@media (hover: hover) { .cx-fresh-toggle:hover:not(:disabled) { color: var(--text); } }
 .cx-fresh-toggle:disabled { opacity: .55; cursor: default; }
 
 .cx-section-label { margin: 8px 2px 0; font-size: 12px; font-weight: 700; letter-spacing: .04em;
@@ -112,12 +125,11 @@ export const CSS = `
 .cx-kv-key { color: var(--muted); flex: 0 0 auto; font-weight: 600; }
 .cx-kv-value { min-width: 0; text-align: right; font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere; }
-.cx-kv-value.is-warn { color: var(--danger); }
+.cx-kv-value.is-warn { color: var(--danger-text, var(--danger)); }
 .cx-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .cx-tool-chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-  background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text);
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); }
+  background: var(--surface-2, var(--bg)); color: var(--text); }
 .cx-detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .cx-detail-actions .cx-btn { flex: 1; min-width: 120px; }
 
@@ -128,8 +140,7 @@ export const CSS = `
 .cx-field input { min-height: 44px; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--border); background: var(--bg); color: var(--text);
   font-family: var(--font); font-size: 14px; }
-.cx-field input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  outline-offset: 1px; }
+.cx-field input:focus { outline: none; border-color: var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); box-shadow: 0 0 0 1px var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); }
 .cx-form-actions { display: flex; gap: 8px; }
 .cx-form-actions .cx-btn { flex: 1; }
 .cx-support-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
@@ -145,8 +156,8 @@ export const CSS = `
   width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--surface); color: var(--text); font-family: var(--font); cursor: pointer;
   text-align: left; transition: border-color .15s, background .15s; }
-.cx-project-option:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+@media (hover: hover) { .cx-project-option:hover:not(:disabled) {
+  background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, var(--surface))); } }
 .cx-project-option:disabled { opacity: .55; cursor: default; }
 .cx-project-name { font-size: 14px; font-weight: 650; display: inline-flex;
   align-items: center; gap: 8px; }
@@ -158,8 +169,7 @@ export const CSS = `
 .cx-search { min-height: 44px; padding: 10px 14px; border-radius: 10px;
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
   font-family: var(--font); font-size: 14px; width: 100%; }
-.cx-search:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  outline-offset: 1px; }
+.cx-search:focus { outline: none; border-color: var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); box-shadow: 0 0 0 1px var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); }
 .cx-card-icon { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 6px; }
 .cx-signin-btn { flex: 0 0 auto; min-height: 34px; padding: 6px 14px; margin-right: 2px; }
 
@@ -173,10 +183,10 @@ export const CSS = `
 .cx-suggestion-detail { margin: 0; font-size: 13px; line-height: 1.5; }
 .cx-suggestion-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px;
   font-size: 12px; color: var(--muted); }
-.cx-pill { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650;
+.cx-pill { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 650;
   border: 1px solid var(--border); background: var(--bg); color: var(--muted); }
 .cx-pill--added { border-color: color-mix(in srgb, var(--green) 55%, var(--border));
-  color: var(--green); }
+  color: var(--green-text, var(--green)); }
 
 .cx-confirm { display: flex; gap: 8px; align-items: center; }
 .cx-confirm .cx-btn { flex: 1; }

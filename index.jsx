@@ -147,7 +147,7 @@ function ListScreen({ ctx }) {
         title="Integrations"
         subtitle={rows.length
           ? `${enabledCount} active · ${rows.length} total`
-          : 'Remote services for your agent'}
+          : undefined}
         right={(
           <>
             <button type="button" className="cx-btn cx-btn--ghost"
@@ -196,7 +196,8 @@ function ListScreen({ ctx }) {
             </button>
           </div>
         ) : (
-          rows.map(connection => (
+          <div className="cx-list">
+          {rows.map(connection => (
             <div key={connection.id}
               className={`cx-card${connection.enabled ? '' : ' is-off'}`}>
               <button type="button" className="cx-card-open"
@@ -253,7 +254,8 @@ function ListScreen({ ctx }) {
                 </button>
               )}
             </div>
-          ))
+          ))}
+          </div>
         )}
         {actionError && view.name === 'list' && (
           <div className="cx-notice cx-notice--danger">{actionError}</div>
