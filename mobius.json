@@ -30,15 +30,18 @@
   ],
   "store": {
     "category": "developer",
-    "tagline": "Give your agent remote tools, with honest costs.",
-    "description": "Add remote MCP services once and both agent runtimes can use them — with live health, honest per-message cost, and curated suggestions.",
+    "tagline": "Give your agent remote tools, with their size in view.",
+    "description": "Add remote MCP services once and both agent runtimes can use them — with live health, tool-schema size estimates, and curated suggestions.",
     "keywords": [
       "mcp",
       "integrations",
       "connectors",
       "remote tools",
       "agent capabilities",
-      "tool cost"
+      "tool cost",
+      "agents",
+      "manage integrations",
+      "verified suggestions"
     ],
     "screenshots": [
       {
