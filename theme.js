@@ -23,9 +23,11 @@ export const CSS = `
 .cx-brand-fallback { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px;
   display: grid; place-items: center; color: var(--text);
   background: var(--surface-2, var(--surface)); }
-.cx-back { flex: 0 0 auto; min-width: 40px; min-height: 40px; border: 0; border-radius: 10px;
+/* Icon-only: a 36px visible box with a 44px hit area. */
+.cx-back { position: relative; flex: 0 0 auto; width: 36px; height: 36px; border: 0; border-radius: 9px;
   background: transparent; color: var(--muted); font-size: 19px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; }
+.cx-back::after { content: ''; position: absolute; inset: -4px; }
 @media (hover: hover) { .cx-back:hover { color: var(--text); background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); } }
 .cx-brand-text { min-width: 0; line-height: 1.15; }
 .cx-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.015em;
@@ -34,22 +36,24 @@ export const CSS = `
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .cx-header-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 
-/* Plain buttons are outlined secondaries; the primary is a neutral fill with a
-   bold label, so purple stays for marks that carry state. */
-.cx-btn { min-height: 40px; padding: 8px 15px; border-radius: 10px; border: 1px solid var(--border);
-  background: transparent; color: var(--text); font-family: var(--font); font-size: 13px;
-  font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-  gap: 6px; transition: background .15s, color .15s, border-color .15s, opacity .15s; }
+/* Möbius's question-block Submit size for every text button, at natural width.
+   Plain buttons are outlined secondaries; the primary is the neutral fill, so
+   purple stays for marks that carry state. A coarse pointer gets a 44px band. */
+.cx-btn { position: relative; width: fit-content; min-height: var(--card-action-height, 36px);
+  padding: 0 var(--card-action-pad, 16px); border-radius: var(--card-action-radius, 9px); border: 1px solid var(--border);
+  background: transparent; color: var(--text); font: 600 var(--card-action-font, 14px)/1.2 var(--font);
+  white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; text-decoration: none; transition: background .15s, color .15s, border-color .15s, opacity .15s; }
+@media (any-pointer: coarse) { .cx-btn::after { content: ''; position: absolute; inset: -5px 0; } }
 .cx-btn:disabled { opacity: .55; cursor: default; }
-.cx-btn--primary { background: var(--btn-fill, var(--surface-2)); border-color: transparent; color: var(--text);
-  font-weight: 700; box-shadow: inset 0 0 0 1px var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent)); }
-.cx-btn--danger { background: color-mix(in srgb, var(--danger) 14%, transparent);
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); color: var(--danger-text, var(--danger)); }
-.cx-btn--ghost { background: transparent; }
+.cx-root :where(button, a, summary, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cx-btn--primary { background: var(--btn-fill, var(--surface-2));
+  border-color: var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent)); }
+.cx-btn--danger { background: var(--danger-fill, var(--danger)); border-color: transparent; color: var(--accent-fg); }
 @media (hover: hover) {
   .cx-btn:hover:not(:disabled) { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); }
   .cx-btn--primary:hover:not(:disabled) { background: var(--btn-fill-hover, color-mix(in srgb, var(--surface-2) 88%, var(--text))); }
-  .cx-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 20%, transparent); }
+  .cx-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-fill, var(--danger)) 88%, black); }
 }
 
 /* The integration list: plain rows split by hairlines, no perimeter box. */
@@ -130,25 +134,23 @@ export const CSS = `
 .cx-tool-chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
   background: var(--surface-2, var(--bg)); color: var(--text); }
 .cx-detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.cx-detail-actions .cx-btn { flex: 1; min-width: 120px; }
 
 .cx-form { display: flex; flex-direction: column; gap: 12px; padding: 16px 14px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .cx-field { display: flex; flex-direction: column; gap: 6px; }
 .cx-field > span { font-size: 12.5px; font-weight: 650; color: var(--muted); }
-.cx-field input { min-height: 44px; padding: 10px 12px; border-radius: 10px;
+.cx-field input { min-height: 40px; padding: 8px 12px; border-radius: 10px;
   border: 1px solid var(--border); background: var(--bg); color: var(--text);
   font-family: var(--font); font-size: 14px; }
 .cx-field input:focus { outline: none; border-color: var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); box-shadow: 0 0 0 1px var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); }
-.cx-form-actions { display: flex; gap: 8px; }
-.cx-form-actions .cx-btn { flex: 1; }
+.cx-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .cx-support-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
-.cx-copy-row { display: flex; gap: 8px; align-items: stretch; }
+.cx-copy-row { display: flex; gap: 8px; align-items: center; }
 .cx-copy-row input { flex: 1; min-width: 0; font-family: var(--font-mono, monospace); font-size: 12.5px; }
 .cx-copy-row .cx-btn { flex: 0 0 auto; }
 
 /* Google sign-in: the open-link button as an anchor, and the project picker. */
-.cx-google-open { width: 100%; text-decoration: none; margin-bottom: 6px; }
+.cx-google-open { margin-bottom: 6px; }
 .cx-google-open.is-disabled { opacity: .55; pointer-events: none; }
 .cx-project-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
 .cx-project-option { display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
@@ -165,12 +167,12 @@ export const CSS = `
 .cx-project-id { font-size: 12px; color: var(--muted);
   font-family: var(--font-mono, monospace); }
 
-.cx-search { min-height: 44px; padding: 10px 14px; border-radius: 10px;
+.cx-search { min-height: 40px; padding: 8px 14px; border-radius: 10px;
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
   font-family: var(--font); font-size: 14px; width: 100%; }
 .cx-search:focus { outline: none; border-color: var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); box-shadow: 0 0 0 1px var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); }
 .cx-card-icon { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 6px; }
-.cx-signin-btn { flex: 0 0 auto; min-height: 34px; padding: 6px 14px; margin-right: 2px; }
+.cx-signin-btn { flex: 0 0 auto; margin-right: 2px; }
 
 .cx-suggestion { display: flex; flex-direction: column; gap: 8px; padding: 14px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
@@ -187,8 +189,7 @@ export const CSS = `
 .cx-pill--added { border-color: color-mix(in srgb, var(--green) 55%, var(--border));
   color: var(--green-text, var(--green)); }
 
-.cx-confirm { display: flex; gap: 8px; align-items: center; }
-.cx-confirm .cx-btn { flex: 1; }
+.cx-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* mobius-ui:CenteredRail v1 */
 @media (min-width: 900px) {
