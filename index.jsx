@@ -470,7 +470,7 @@ function DetailScreen({ ctx }) {
                 {pending || checking ? 'Checking…' : 'Check again'}
               </button>
             )}
-            <button type="button" className="cx-btn cx-btn--danger"
+            <button type="button" className="cx-btn cx-btn--remove"
               disabled={pending}
               onClick={() => setConfirmRemove(connection.generation)}>
               Remove
@@ -750,7 +750,7 @@ function ClientSetupScreen({ ctx }) {
           <div className="cx-notice cx-notice--danger">{actionError}</div>
         )}
         {view.manage && !confirmRemoveClient && (
-          <button type="button" className="cx-btn cx-btn--danger"
+          <button type="button" className="cx-btn cx-btn--remove"
             disabled={pending}
             onClick={() => setConfirmRemoveClient(true)}>
             Remove saved credentials

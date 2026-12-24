@@ -49,6 +49,8 @@ export const CSS = `
 .cx-root :where(button, a, summary, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cx-btn--primary { background: var(--btn-fill, var(--surface-2));
   border-color: var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent)); }
+/* Opens the confirm step; only the confirming button is filled. */
+.cx-btn--remove { color: var(--danger-text, var(--danger)); }
 .cx-btn--danger { background: var(--danger-fill, var(--danger)); border-color: transparent; color: var(--accent-fg); }
 @media (hover: hover) {
   .cx-btn:hover:not(:disabled) { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); }
