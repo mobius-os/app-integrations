@@ -11,6 +11,29 @@
 // moment the owner returned from another tab.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, WebsiteNetwork } from '@openai/apps-sdk-ui/components/Icon'
+import {
+  Alert,
+  AppHeader,
+  AppIcon,
+  AppShell,
+  Badge,
+  Button,
+  Card,
+  ContentContainer,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  List,
+  ListRow,
+  LoadingState,
+  PageHeader,
+  SearchField,
+  Section,
+  Stack,
+  StatusIndicator,
+  Switch,
+} from '@mobius/ui'
 import { CSS } from './theme.js'
 import {
   addConnection,
@@ -79,10 +102,11 @@ function healthText(connection) {
   return 'Reachable'
 }
 
-function dotColor(connection) {
-  if (connection.status === 'error') return 'danger'
-  if (connection.status === 'oauth_required') return 'muted'
-  return connection.enabled ? 'green' : 'muted'
+// Green works, amber waits for the owner to sign in, red needs attention.
+function healthState(connection) {
+  if (connection.status === 'error') return 'error'
+  if (connection.status === 'oauth_required') return 'waiting'
+  return connection.enabled ? 'success' : 'idle'
 }
 
 function normalizedUrl(value) {
@@ -105,178 +129,155 @@ function closePopup(popup) {
 
 // ── screens (module-level; see header comment) ─────────────────────────────
 
-function Header({ ctx, title, subtitle, back, right }) {
-  const [iconFailed, setIconFailed] = useState(false)
+// The way back is named after the screen it opens.
+function backLabel(ctx, view) {
+  if (view.name === 'suggestions') return 'Suggestions'
+  if (view.name === 'detail') return ctx.byId.get(view.id)?.name || 'Integrations'
+  return 'Integrations'
+}
+
+// Null for a service without a known icon, so its title keeps the page's line.
+function serviceIcon(ctx, connection) {
+  const src = ctx.iconByUrl.get(normalizedUrl(connection.url))
+  return src ? <AppIcon src={src} name={connection.name} size={28} /> : null
+}
+
+// Every screen is the same shell: one header, one column.
+function Screen({ ctx, title, subtitle, icon, back, right, children }) {
   return (
-    <header className="cx-header">
-      <div className="cx-header-inner">
-      <div className="cx-brand">
-        {back ? (
-          <button type="button" className="cx-back" aria-label="Back"
-            onClick={() => ctx.open(back)}>
-            <ArrowLeft width={18} height={18} aria-hidden="true" />
-          </button>
-        ) : !iconFailed ? (
-          <img className="cx-brand-icon" src={`/api/apps/${ctx.appId}/icon?size=64`}
-            width={34} height={34} alt="" onError={() => setIconFailed(true)} />
-        ) : (
-          <span className="cx-brand-fallback" aria-hidden="true">
-            <WebsiteNetwork width={19} height={19} />
-          </span>
-        )}
-        <div className="cx-brand-text">
-          <h1 className="cx-title">{title}</h1>
-          {subtitle && <span className="cx-subtitle">{subtitle}</span>}
-        </div>
-      </div>
-      <div className="cx-header-right">{right}</div>
-      </div>
-    </header>
+    <AppShell
+      header={(
+        <AppHeader
+          title={title}
+          subtitle={subtitle}
+          back={back && { label: backLabel(ctx, back), onClick: () => ctx.open(back) }}
+          icon={<AppIcon name="Integrations" src={`/api/apps/${ctx.appId}/icon?size=64`} size={34} />}
+          actions={right}
+        />
+      )}
+    >
+      <style>{CSS}</style>
+      <ContentContainer>
+        {back && <PageHeader large title={title} description={subtitle} icon={icon} />}
+        <Stack gap={4}>{children}</Stack>
+      </ContentContainer>
+    </AppShell>
+  )
+}
+
+function Note({ children, ...rest }) {
+  return <p className="m-section__description" {...rest}>{children}</p>
+}
+
+// Whether the agent may use the integration.
+function EnabledSwitch({ ctx, connection }) {
+  const blocked = !connection.enabled && connection.status === 'error'
+  return (
+    <Switch
+      checked={connection.enabled}
+      aria-label={`${connection.name} available to your agent`}
+      disabled={ctx.pending || blocked}
+      title={blocked ? 'Refresh status successfully before turning on' : undefined}
+      onChange={() => ctx.toggle(connection)}
+    />
   )
 }
 
 function ListScreen({ ctx }) {
   const {
     rows, connections, loadError, permissionBlocked, enabledCount, pending,
-    actionError, view, iconByUrl, signingInId, open, load, toggle, signIn,
+    actionError, view, iconByUrl, signingInId, open, load, signIn,
   } = ctx
+  const rowAction = connection => (
+    connection.status === 'oauth_required' && connection.managed_by ? (
+      <Button size="sm"
+        title={`Signed in from ${connection.managed_by.name}`}
+        onClick={() => openSettings(connection.managed_by.settings_section)}>
+        Open Settings
+      </Button>
+    ) : connection.status === 'oauth_required' ? (
+      <Button size="sm"
+        disabled={pending || signingInId === connection.id}
+        onClick={() => signIn(connection)}>
+        {signingInId === connection.id ? 'Starting…'
+          : needsProject(connection) ? 'Choose project'
+          : isGoogleCloud(connection) ? 'Sign in with Google'
+          : 'Sign in'}
+      </Button>
+    ) : <EnabledSwitch ctx={ctx} connection={connection} />
+  )
   return (
-    <>
-      <Header
-        ctx={ctx}
-        title="Integrations"
-        subtitle={rows.length
-          ? `${enabledCount} active · ${rows.length} total`
-          : undefined}
-        right={(
-          <>
-            <button type="button" className="cx-btn cx-btn--ghost"
-              disabled={pending}
-              onClick={() => open({ name: 'suggestions' })}>
-              Suggestions
-            </button>
-            <button type="button" className="cx-btn cx-btn--primary"
-              disabled={pending || permissionBlocked}
-              onClick={() => open({ name: 'add' })}>
-              Add
-            </button>
-          </>
-        )}
-      />
-      <div className="cx-scroll">
-        {permissionBlocked ? (
-          <div className="cx-notice cx-notice--accent">
-            This app's access to integrations isn't active yet — a platform
-            restart applies it. Everything else here works read-only until
-            then.
-          </div>
-        ) : loadError && connections === null ? (
-          <div className="cx-notice cx-notice--danger">
-            Couldn't load integrations
-            {loadError.message ? ` — ${loadError.message}` : ''}.{' '}
-            <button type="button" className="cx-linklike" onClick={load}>
-              Try again
-            </button>
-          </div>
-        ) : connections === null ? (
-          <div className="cx-notice" role="status">Loading integrations…</div>
-        ) : rows.length === 0 ? (
-          <div className="cx-empty">
-            <div className="cx-empty-glyph" aria-hidden="true">
-              <WebsiteNetwork width={30} height={30} />
-            </div>
-            <p className="cx-empty-title">No integrations yet</p>
-            <p>
-              An integration gives your agent a new remote capability — search,
-              docs, scraping — usable from every chat on both runtimes.
-            </p>
-            <button type="button" className="cx-btn cx-btn--primary"
-              onClick={() => open({ name: 'suggestions' })}>
-              Browse suggestions
-            </button>
-          </div>
-        ) : (
-          <div className="cx-list">
+    <Screen
+      ctx={ctx}
+      title="Integrations"
+      subtitle={rows.length
+        ? `${enabledCount} active · ${rows.length} total`
+        : undefined}
+      right={(
+        <>
+          <Button variant="outline" size="sm" disabled={pending}
+            onClick={() => open({ name: 'suggestions' })}>
+            Suggestions
+          </Button>
+          <Button size="sm" disabled={pending || permissionBlocked}
+            onClick={() => open({ name: 'add' })}>
+            Add
+          </Button>
+        </>
+      )}
+    >
+      {permissionBlocked ? (
+        <Alert>
+          This app's access to integrations isn't active yet — a platform
+          restart applies it. Everything else here works read-only until
+          then.
+        </Alert>
+      ) : loadError && connections === null ? (
+        <ErrorState title="Couldn't load integrations" onRetry={load}>{loadError.message}</ErrorState>
+      ) : connections === null ? (
+        <LoadingState label="Loading integrations…" />
+      ) : rows.length === 0 ? (
+        <EmptyState icon={<WebsiteNetwork />} title="No integrations yet"
+          actions={<Button onClick={() => open({ name: 'suggestions' })}>Browse suggestions</Button>}>
+          An integration gives your agent a new remote capability — search,
+          docs, scraping — usable from every chat on both runtimes.
+        </EmptyState>
+      ) : (
+        <List className="cx-rows" label="Integrations">
           {rows.map(connection => (
-            <div key={connection.id}
-              className={`cx-card${connection.enabled ? '' : ' is-off'}`}>
-              <button type="button" className="cx-card-open"
-                aria-label={`Open ${connection.name}`}
-                onClick={() => open({ name: 'detail', id: connection.id })}>
-                <span className={`cx-dot cx-dot--${dotColor(connection)}`} />
-                {iconByUrl.has(normalizedUrl(connection.url)) && (
-                  <img className="cx-card-icon" alt="" aria-hidden="true"
-                    src={iconByUrl.get(normalizedUrl(connection.url))} />
-                )}
-                <span className="cx-card-main">
-                  <span className="cx-card-name">{connection.name}</span>
-                  <span className="cx-card-endpoint">
-                    {displayEndpoint(connection.url)}
-                  </span>
-                  <span className="cx-card-meta">
-                    {connection.enabled ? 'On' : 'Off'}
-                    {' · '}
-                    <span className={connection.status === 'error' ? 'is-warn' : ''}>
-                      {healthText(connection)}
-                    </span>
-                    {' · '}{connection.tool_count} tool{connection.tool_count === 1 ? '' : 's'}
-                    {connection.est_tokens ? ` · ${schemaTokens(connection.est_tokens)} schema tokens` : ''}
-                  </span>
+            <ListRow key={connection.id}
+              aria-label={`Open ${connection.name}`}
+              onClick={() => open({ name: 'detail', id: connection.id })}
+              lead={<AppIcon src={iconByUrl.get(normalizedUrl(connection.url))} name={connection.name} size={28} />}
+              title={connection.name}
+              subtitle={<>
+                <span className="cx-endpoint">{displayEndpoint(connection.url)}</span>
+                <span className="cx-meta">
+                  <StatusIndicator state={healthState(connection)}
+                    label={`${connection.enabled ? 'On' : 'Off'} · ${healthText(connection)}`} />
+                  {' · '}{connection.tool_count} tool{connection.tool_count === 1 ? '' : 's'}
+                  {connection.est_tokens ? ` · ${schemaTokens(connection.est_tokens)} schema tokens` : ''}
                 </span>
-              </button>
-              {connection.status === 'oauth_required' && connection.managed_by ? (
-                <button type="button" className="cx-btn cx-btn--primary cx-signin-btn"
-                  title={`Signed in from ${connection.managed_by.name}`}
-                  onClick={() => openSettings(connection.managed_by.settings_section)}>
-                  Open Settings
-                </button>
-              ) : connection.status === 'oauth_required' ? (
-                <button type="button" className="cx-btn cx-btn--primary cx-signin-btn"
-                  disabled={pending || signingInId === connection.id}
-                  onClick={() => signIn(connection)}>
-                  {signingInId === connection.id ? 'Starting…'
-                    : needsProject(connection) ? 'Choose project'
-                    : isGoogleCloud(connection) ? 'Sign in with Google'
-                    : 'Sign in'}
-                </button>
-              ) : (
-                <button type="button"
-                  role="switch"
-                  aria-checked={connection.enabled}
-                  aria-label={`${connection.name} available to your agent`}
-                  className={`cx-switch${connection.enabled ? ' is-on' : ''}`}
-                  disabled={pending || (!connection.enabled && connection.status === 'error')}
-                  title={!connection.enabled && connection.status === 'error'
-                    ? 'Refresh status successfully before turning on'
-                    : undefined}
-                  onClick={() => toggle(connection)}>
-                  <span aria-hidden="true" />
-                </button>
-              )}
-            </div>
+              </>}
+              action={rowAction(connection)}
+            />
           ))}
-          </div>
-        )}
-        {actionError && view.name === 'list' && (
-          <div className="cx-notice cx-notice--danger">{actionError}</div>
-        )}
-        {loadError && connections !== null && !permissionBlocked && (
-          <div className="cx-notice">
-            The list may be out of date.{' '}
-            <button type="button" className="cx-linklike" onClick={load}>
-              Refresh
-            </button>
-          </div>
-        )}
-      </div>
-    </>
+        </List>
+      )}
+      {actionError && view.name === 'list' && <Alert tone="danger">{actionError}</Alert>}
+      {loadError && connections !== null && !permissionBlocked && (
+        <Alert tone="warning" actions={<Button size="sm" onClick={load}>Refresh</Button>}>
+          The list may be out of date.
+        </Alert>
+      )}
+    </Screen>
   )
 }
 
 function DetailScreen({ ctx }) {
   const {
     view, byId, pending, actionError, confirmRemove, setConfirmRemove,
-    probingId, signingInId, open, toggle, recheck, signIn, disconnect, remove,
+    probingId, signingInId, open, recheck, signIn, disconnect, remove,
     autoProbe,
   } = ctx
   const connection = byId.get(view.id)
@@ -291,194 +292,145 @@ function DetailScreen({ ctx }) {
   }
   const removing = confirmRemove === connection.generation
   const checking = probingId === connection.id
+  const facts = [
+    ['Status', (
+      <>
+        <StatusIndicator state={healthState(connection)}
+          label={`${connection.enabled ? 'On' : 'Off'} · ${healthText(connection)}`} />
+        {checking ? ' · Checking…' : ''}
+      </>
+    )],
+    connection.status_detail && ['Last check', connection.status_detail],
+    ['Tools', connection.tool_count],
+    connection.est_tokens > 0 && ['Schema size', `${schemaTokens(connection.est_tokens)} tokens`],
+    connection.auth_kind === 'oauth'
+      ? ['Sign-in', connection.signed_in ? 'Connected' : 'Not signed in']
+      : ['API key', connection.has_auth ? 'Saved (encrypted)' : 'None'],
+    isGoogleCloud(connection) && connection.signed_in
+      && ['Billing project', connection.user_project || 'Not chosen yet'],
+    connection.auth_kind === 'oauth' && connection.scopes?.length > 0
+      && ['Access', connection.scopes.join(', ')],
+  ].filter(Boolean)
   return (
-    <>
-      <Header
-        ctx={ctx}
-        title={connection.name}
-        subtitle={displayEndpoint(connection.url)}
-        back={{ name: 'list' }}
-        right={connection.status === 'oauth_required' ? null : (
-          <button type="button"
-            role="switch"
-            aria-checked={connection.enabled}
-            aria-label={`${connection.name} available to your agent`}
-            className={`cx-switch${connection.enabled ? ' is-on' : ''}`}
-            disabled={pending || (!connection.enabled && connection.status === 'error')}
-            title={!connection.enabled && connection.status === 'error'
-              ? 'Refresh status successfully before turning on'
-              : undefined}
-            onClick={() => toggle(connection)}>
-            <span aria-hidden="true" />
-          </button>
-        )}
-      />
-      <div className="cx-scroll cx-detail">
-        <div className="cx-kv">
-          <div className="cx-kv-row">
-            <span className="cx-kv-key">Status</span>
-            <span className={`cx-kv-value${connection.status === 'error' ? ' is-warn' : ''}`}>
-              {connection.enabled ? 'On' : 'Off'} · {healthText(connection)}
-              {checking ? ' · Checking…' : ''}
-            </span>
-          </div>
-          {connection.status_detail && (
-            <div className="cx-kv-row">
-              <span className="cx-kv-key">Last check</span>
-              <span className={`cx-kv-value${connection.status === 'error' ? ' is-warn' : ''}`}>
-                {connection.status_detail}
-              </span>
-            </div>
-          )}
-          <div className="cx-kv-row">
-            <span className="cx-kv-key">Tools</span>
-            <span className="cx-kv-value">{connection.tool_count}</span>
-          </div>
-          {connection.est_tokens > 0 && (
-            <div className="cx-kv-row">
-              <span className="cx-kv-key">Schema size</span>
-              <span className="cx-kv-value">{schemaTokens(connection.est_tokens)} tokens</span>
-            </div>
-          )}
-          {connection.auth_kind === 'oauth' ? (
-            <div className="cx-kv-row">
-              <span className="cx-kv-key">Sign-in</span>
-              <span className="cx-kv-value">
-                {connection.signed_in ? 'Connected' : 'Not signed in'}
-              </span>
-            </div>
-          ) : (
-            <div className="cx-kv-row">
-              <span className="cx-kv-key">API key</span>
-              <span className="cx-kv-value">
-                {connection.has_auth ? 'Saved (encrypted)' : 'None'}
-              </span>
-            </div>
-          )}
-          {isGoogleCloud(connection) && connection.signed_in && (
-            <div className="cx-kv-row">
-              <span className="cx-kv-key">Billing project</span>
-              <span className={`cx-kv-value${needsProject(connection) ? ' is-warn' : ''}`}>
-                {connection.user_project || 'Not chosen yet'}
-              </span>
-            </div>
-          )}
-          {connection.auth_kind === 'oauth' && connection.scopes?.length > 0 && (
-            <div className="cx-kv-row">
-              <span className="cx-kv-key">Access</span>
-              <span className="cx-kv-value">{connection.scopes.join(', ')}</span>
-            </div>
-          )}
-        </div>
+    <Screen
+      ctx={ctx}
+      title={connection.name}
+      subtitle={displayEndpoint(connection.url)}
+      icon={serviceIcon(ctx, connection)}
+      back={{ name: 'list' }}
+      right={connection.status === 'oauth_required'
+        ? null : <EnabledSwitch ctx={ctx} connection={connection} />}
+    >
+      <Card as="dl" className="cx-facts">
+        {facts.map(([label, value]) => (
+          <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+        ))}
+      </Card>
 
-        {connection.tools?.length > 0 && (
-          <>
-            <div className="cx-section-label">What it can do</div>
-            <div className="cx-tools">
-              {connection.tools.map(name => (
-                <span key={name} className="cx-tool-chip">{name}</span>
-              ))}
-            </div>
-          </>
-        )}
+      {connection.tools?.length > 0 && (
+        <Section title="What it can do">
+          <Stack direction="row" gap={2} className="cx-tools">
+            {connection.tools.map(name => <Badge key={name}>{name}</Badge>)}
+          </Stack>
+        </Section>
+      )}
 
-        {actionError && (
-          <div className="cx-notice cx-notice--danger">{actionError}</div>
-        )}
+      {actionError && (
+        <Alert tone="danger">{actionError}</Alert>
+      )}
 
-        {removing ? (
-          <div className="cx-confirm">
-            <button type="button" className="cx-btn cx-btn--danger"
-              disabled={pending} onClick={() => remove(connection)}>
-              Remove integration
-            </button>
-            <button type="button" className="cx-btn"
-              disabled={pending} onClick={() => setConfirmRemove(null)}>
-              Keep
-            </button>
-          </div>
-        ) : connection.managed_by ? (
-          // Set up and owned by a settings area (for example Settings › Google,
-          // which signs several services in at once): its sign-in, credentials
-          // and removal happen there, so acting on this one alone can't split it.
-          <>
-            <div className="cx-notice">
-              Part of your {connection.managed_by.connection} connection, managed in {connection.managed_by.name}.
-            </div>
-            <div className="cx-detail-actions">
-              <button type="button" className="cx-btn cx-btn--primary"
-                onClick={() => openSettings(connection.managed_by.settings_section)}>
-                Open {connection.managed_by.name}
-              </button>
-              {connection.status === 'error' && (
-                <button type="button" className="cx-btn"
-                  disabled={pending || checking}
-                  onClick={() => recheck(connection)}>
-                  {pending || checking ? 'Checking…' : 'Check again'}
-                </button>
-              )}
-            </div>
-          </>
-        ) : (
-          <div className="cx-detail-actions">
-            {connection.status === 'oauth_required' && (
-              <button type="button" className="cx-btn cx-btn--primary"
-                disabled={pending || signingInId === connection.id}
-                onClick={() => signIn(connection)}>
-                {signingInId === connection.id ? 'Starting…'
-                  : needsProject(connection) ? 'Choose project'
-                  : isGoogleCloud(connection)
-                    ? (connection.signed_in ? 'Sign in with Google again'
-                       : 'Sign in with Google')
-                  : (connection.signed_in ? 'Sign in again' : 'Sign in')}
-              </button>
-            )}
-            {/* Google Cloud's easy path IS the Google sign-in above. Other
-                providers can supply or replace issuer-scoped app credentials
-                even while an existing sign-in is healthy. */}
-            {connection.auth_kind === 'oauth' && !isGoogleCloud(connection) && (
-              <button type="button" className="cx-btn cx-btn--ghost"
-                disabled={pending}
-                onClick={() => open({
-                  name: 'client-setup', id: connection.id, manage: true,
-                })}>
-                {connection.status === 'oauth_required'
-                  ? 'Use your own app credentials'
-                  : 'Manage app credentials'}
-              </button>
-            )}
-            {isGoogleCloud(connection) && connection.signed_in
-              && connection.status !== 'oauth_required' && (
-              <button type="button" className="cx-btn"
-                disabled={pending}
-                onClick={() => open({ name: 'google-signin', id: connection.id })}>
-                Change project
-              </button>
-            )}
-            {connection.auth_kind === 'oauth' && connection.signed_in
-              && connection.status !== 'oauth_required' && (
-              <button type="button" className="cx-btn"
-                disabled={pending}
-                onClick={() => disconnect(connection)}>
-                Sign out
-              </button>
-            )}
+      {removing ? (
+        <Stack direction="row" gap={2}>
+          <Button className="cx-confirm" color="danger"
+            disabled={pending} onClick={() => remove(connection)}>
+            Remove integration
+          </Button>
+          <Button variant="outline"
+            disabled={pending} onClick={() => setConfirmRemove(null)}>
+            Keep
+          </Button>
+        </Stack>
+      ) : connection.managed_by ? (
+        // Set up and owned by a settings area (for example Settings › Google,
+        // which signs several services in at once): its sign-in, credentials
+        // and removal happen there, so acting on this one alone can't split it.
+        <>
+          <Alert>
+            Part of your {connection.managed_by.connection} connection, managed in {connection.managed_by.name}.
+          </Alert>
+          <Stack direction="row" gap={2}>
+            <Button
+              onClick={() => openSettings(connection.managed_by.settings_section)}>
+              Open {connection.managed_by.name}
+            </Button>
             {connection.status === 'error' && (
-              <button type="button" className="cx-btn"
+              <Button variant="outline"
                 disabled={pending || checking}
                 onClick={() => recheck(connection)}>
                 {pending || checking ? 'Checking…' : 'Check again'}
-              </button>
+              </Button>
             )}
-            <button type="button" className="cx-btn cx-btn--remove"
+          </Stack>
+        </>
+      ) : (
+        <Stack direction="row" gap={2}>
+          {connection.status === 'oauth_required' && (
+            <Button
+              disabled={pending || signingInId === connection.id}
+              onClick={() => signIn(connection)}>
+              {signingInId === connection.id ? 'Starting…'
+                : needsProject(connection) ? 'Choose project'
+                : isGoogleCloud(connection)
+                  ? (connection.signed_in ? 'Sign in with Google again'
+                     : 'Sign in with Google')
+                : (connection.signed_in ? 'Sign in again' : 'Sign in')}
+            </Button>
+          )}
+          {/* Google Cloud's easy path IS the Google sign-in above. Other
+              providers can supply or replace issuer-scoped app credentials
+              even while an existing sign-in is healthy. */}
+          {connection.auth_kind === 'oauth' && !isGoogleCloud(connection) && (
+            <Button variant="outline"
               disabled={pending}
-              onClick={() => setConfirmRemove(connection.generation)}>
-              Remove
-            </button>
-          </div>
-        )}
-      </div>
-    </>
+              onClick={() => open({
+                name: 'client-setup', id: connection.id, manage: true,
+              })}>
+              {connection.status === 'oauth_required'
+                ? 'Use your own app credentials'
+                : 'Manage app credentials'}
+            </Button>
+          )}
+          {isGoogleCloud(connection) && connection.signed_in
+            && connection.status !== 'oauth_required' && (
+            <Button variant="outline"
+              disabled={pending}
+              onClick={() => open({ name: 'google-signin', id: connection.id })}>
+              Change project
+            </Button>
+          )}
+          {connection.auth_kind === 'oauth' && connection.signed_in
+            && connection.status !== 'oauth_required' && (
+            <Button variant="outline"
+              disabled={pending}
+              onClick={() => disconnect(connection)}>
+              Sign out
+            </Button>
+          )}
+          {connection.status === 'error' && (
+            <Button variant="outline"
+              disabled={pending || checking}
+              onClick={() => recheck(connection)}>
+              {pending || checking ? 'Checking…' : 'Check again'}
+            </Button>
+          )}
+          <Button variant="outline" color="danger" className="cx-remove"
+            disabled={pending}
+            onClick={() => setConfirmRemove(connection.generation)}>
+            Remove
+          </Button>
+        </Stack>
+      )}
+    </Screen>
   )
 }
 
@@ -515,73 +467,67 @@ function AddScreen({ ctx }) {
   }
 
   return (
-    <>
-      <Header
-        ctx={ctx}
-        title={prefill ? `Add ${prefill.name}` : 'Add an integration'}
-        subtitle="Checked live before it saves"
-        back={prefill ? { name: 'suggestions' } : { name: 'list' }}
-      />
-      <div className="cx-scroll">
-        <form className="cx-form" onSubmit={submit} aria-busy={saving}>
-          <label className="cx-field">
-            <span>Service address</span>
-            <input type="url" inputMode="url" required autoFocus={!prefill}
-              placeholder="https://example.com/mcp"
-              value={url} onChange={event => setUrl(event.target.value)} />
-          </label>
-          <label className="cx-field">
-            <span>Name (optional)</span>
-            <input type="text" maxLength={128}
-              placeholder="Use the service's own name"
-              value={name} onChange={event => setName(event.target.value)} />
-          </label>
-          {prefill?.signIn ? (
-            <p className="cx-support-note">
-              After you add this, a <strong>Sign in</strong> button appears on
-              its card — you approve access in {prefill.name}'s own window.
-            </p>
-          ) : (
-            <button type="button" className="cx-btn cx-btn--ghost"
-              aria-expanded={usesKey}
+    <Screen
+      ctx={ctx}
+      title={prefill ? `Add ${prefill.name}` : 'Add an integration'}
+      subtitle="Checked live before it saves"
+      back={prefill ? { name: 'suggestions' } : { name: 'list' }}
+    >
+      <Stack as="form" gap={4} onSubmit={submit} aria-busy={saving}>
+        <Field label="Service address">
+          <Input type="url" inputMode="url" required autoFocus={!prefill}
+            placeholder="https://example.com/mcp"
+            value={url} onChange={event => setUrl(event.target.value)} />
+        </Field>
+        <Field label="Name (optional)">
+          <Input type="text" maxLength={128}
+            placeholder="Use the service's own name"
+            value={name} onChange={event => setName(event.target.value)} />
+        </Field>
+        {prefill?.signIn ? (
+          <Note>
+            After you add this, a <strong>Sign in</strong> button appears on
+            its card — you approve access in {prefill.name}'s own window.
+          </Note>
+        ) : (
+          <div>
+            <Button variant="outline" size="sm" aria-expanded={usesKey}
               onClick={() => setUsesKey(current => {
                 if (current) { setAuthValue(''); setAuthHeader('Authorization') }
                 return !current
               })}>
               {usesKey ? 'Remove API key' : 'Add API key'}
-            </button>
-          )}
-          {usesKey && (
-            <>
-              <label className="cx-field">
-                <span>API key</span>
-                <input type="password" autoComplete="off" required
-                  autoFocus={Boolean(prefill?.needsKey)}
-                  value={authValue}
-                  onChange={event => setAuthValue(event.target.value)} />
-              </label>
-              <label className="cx-field">
-                <span>Header</span>
-                <input type="text" required placeholder="Authorization"
-                  value={authHeader}
-                  onChange={event => setAuthHeader(event.target.value)} />
-              </label>
-            </>
-          )}
-          <p className="cx-support-note">
-            Public HTTPS services with no sign-in or one static key. The key
-            is stored encrypted by the platform and never shown again.
-          </p>
-          <div className="cx-form-actions">
-            <button type="submit" className="cx-btn cx-btn--primary"
-              disabled={saving || !url.trim() || (usesKey && !authValue.trim())}>
-              {saving ? 'Checking…' : 'Check and add'}
-            </button>
+            </Button>
           </div>
-          {error && <div className="cx-notice cx-notice--danger">{error}</div>}
-        </form>
-      </div>
-    </>
+        )}
+        {usesKey && (
+          <>
+            <Field label="API key">
+              <Input type="password" autoComplete="off" required
+                autoFocus={Boolean(prefill?.needsKey)}
+                value={authValue}
+                onChange={event => setAuthValue(event.target.value)} />
+            </Field>
+            <Field label="Header">
+              <Input type="text" required placeholder="Authorization"
+                value={authHeader}
+                onChange={event => setAuthHeader(event.target.value)} />
+            </Field>
+          </>
+        )}
+        <Note>
+          Public HTTPS services with no sign-in or one static key. The key
+          is stored encrypted by the platform and never shown again.
+        </Note>
+        <div>
+          <Button type="submit"
+            disabled={saving || !url.trim() || (usesKey && !authValue.trim())}>
+            {saving ? 'Checking…' : 'Check and add'}
+          </Button>
+        </div>
+        {error && <Alert tone="danger">{error}</Alert>}
+      </Stack>
+    </Screen>
   )
 }
 
@@ -680,107 +626,95 @@ function ClientSetupScreen({ ctx }) {
   }
 
   return (
-    <>
-      <Header
-        ctx={ctx}
-        title={view.manage
-          ? `App credentials for ${connection.name}`
-          : `Set up ${connection.name}`}
-        subtitle={view.manage ? 'Manage provider app credentials' : 'Use your own OAuth app'}
-        back={{ name: 'detail', id: connection.id }}
-      />
-      <div className="cx-scroll">
-        <div className="cx-notice cx-notice--accent">
-          {view.manage
-            ? "Enter OAuth app credentials for this provider to save or replace them. You can also remove any saved credentials for every connection that shares them below."
-            : "This service needs your own OAuth app. Create one in the provider's developer console, add the redirect address below, then paste the client ID (and secret, if it gives one) here."}
-          {view.issuer ? ` Provider: ${displayEndpoint(view.issuer)}.` : ''}
-        </div>
-        <form className="cx-form" onSubmit={save} aria-busy={saving}>
-          <label className="cx-field">
-            <span>Redirect address — paste this into your OAuth app</span>
-            <div className="cx-copy-row">
-              <input type="text" readOnly value={redirectUri} ref={redirectInput}
-                onFocus={event => selectAll(event.target)} />
-              <button type="button" className="cx-btn"
-                onClick={copyRedirect} disabled={!redirectUri}>
-                {copyState === 'copied' ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-          </label>
-          {copyState === 'manual' && (
-            <p className="cx-support-note">
-              Automatic copy is blocked here — the address is highlighted, so
-              copy it with your device's usual copy action.
-            </p>
-          )}
-          {!redirectUri && redirectFailed && (
-            <p className="cx-support-note">
-              Couldn't load the redirect address.{' '}
-              <button type="button" className="cx-linklike"
-                onClick={fetchRedirect}>
-                Try again
-              </button>
-            </p>
-          )}
-          <label className="cx-field">
-            <span>Client ID</span>
-            <input type="text" required autoFocus value={clientId}
-              onChange={event => setClientId(event.target.value)} />
-          </label>
-          <label className="cx-field">
-            <span>Client secret <small>if your app has one</small></span>
-            <input type="password" autoComplete="off" value={clientSecret}
-              onChange={event => setClientSecret(event.target.value)} />
-          </label>
-          <p className="cx-support-note">
-            Your secret is stored encrypted by the platform and never shown
-            again. These credentials are reused by every connection to the
-            same provider.
-          </p>
-          <div className="cx-form-actions">
-            <button type="submit" className="cx-btn cx-btn--primary"
-              disabled={saving || !clientId.trim()}>
-              {saving ? 'Saving…' : 'Save and sign in'}
-            </button>
-          </div>
-          {error && <div className="cx-notice cx-notice--danger">{error}</div>}
-        </form>
-        {actionError && (
-          <div className="cx-notice cx-notice--danger">{actionError}</div>
+    <Screen
+      ctx={ctx}
+      title={view.manage
+        ? `App credentials for ${connection.name}`
+        : `Set up ${connection.name}`}
+      subtitle={view.manage ? 'Manage provider app credentials' : 'Use your own OAuth app'}
+      back={{ name: 'detail', id: connection.id }}
+    >
+      <Note>
+        {view.manage
+          ? "Enter OAuth app credentials for this provider to save or replace them. You can also remove any saved credentials for every connection that shares them below."
+          : "This service needs your own OAuth app. Create one in the provider's developer console, add the redirect address below, then paste the client ID (and secret, if it gives one) here."}
+        {view.issuer ? ` Provider: ${displayEndpoint(view.issuer)}.` : ''}
+      </Note>
+      <Stack as="form" gap={4} onSubmit={save} aria-busy={saving}>
+        <Field label="Redirect address — paste this into your OAuth app">
+          <Stack direction="row" gap={2} className="cx-copy">
+            <Input type="text" readOnly value={redirectUri} ref={redirectInput}
+              onFocus={event => selectAll(event.target)} />
+            <Button variant="outline" onClick={copyRedirect} disabled={!redirectUri}>
+              {copyState === 'copied' ? 'Copied' : 'Copy'}
+            </Button>
+          </Stack>
+        </Field>
+        {copyState === 'manual' && (
+          <Note>
+            Automatic copy is blocked here — the address is highlighted, so
+            copy it with your device's usual copy action.
+          </Note>
         )}
-        {view.manage && !confirmRemoveClient && (
-          <button type="button" className="cx-btn cx-btn--remove"
-            disabled={pending}
+        {!redirectUri && redirectFailed && (
+          <Alert tone="warning" actions={<Button size="sm" onClick={fetchRedirect}>Try again</Button>}>
+            Couldn't load the redirect address.
+          </Alert>
+        )}
+        <Field label="Client ID">
+          <Input type="text" required autoFocus value={clientId}
+            onChange={event => setClientId(event.target.value)} />
+        </Field>
+        <Field label="Client secret" hint="If your app has one">
+          <Input type="password" autoComplete="off" value={clientSecret}
+            onChange={event => setClientSecret(event.target.value)} />
+        </Field>
+        <Note>
+          Your secret is stored encrypted by the platform and never shown
+          again. These credentials are reused by every connection to the
+          same provider.
+        </Note>
+        <div>
+          <Button type="submit"
+            disabled={saving || !clientId.trim()}>
+            {saving ? 'Saving…' : 'Save and sign in'}
+          </Button>
+        </div>
+        {error && <Alert tone="danger">{error}</Alert>}
+      </Stack>
+      {actionError && (
+        <Alert tone="danger">{actionError}</Alert>
+      )}
+      {view.manage && !confirmRemoveClient && (
+        <div>
+          <Button variant="outline" color="danger" className="cx-remove" disabled={pending}
             onClick={() => setConfirmRemoveClient(true)}>
             Remove saved credentials
-          </button>
-        )}
-        {view.manage && confirmRemoveClient && (
-          <>
-            <div className="cx-notice cx-notice--danger">
-              These OAuth app credentials are shared by every connection to
-              this provider. Removing them does not revoke active provider
-              grants: signed-in connections can keep working until you sign
-              them out or their current grants expire. Remove the saved
-              credentials?
-            </div>
-            <div className="cx-confirm">
-              <button type="button" className="cx-btn cx-btn--danger"
-                disabled={pending}
-                onClick={() => removeClientCredentials(connection)}>
-                Remove for this provider
-              </button>
-              <button type="button" className="cx-btn"
-                disabled={pending}
-                onClick={() => setConfirmRemoveClient(false)}>
-                Keep credentials
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </>
+          </Button>
+        </div>
+      )}
+      {view.manage && confirmRemoveClient && (
+        <>
+          <Alert tone="danger">
+            These OAuth app credentials are shared by every connection to
+            this provider. Removing them does not revoke active provider
+            grants: signed-in connections can keep working until you sign
+            them out or their current grants expire. Remove the saved
+            credentials?
+          </Alert>
+          <Stack direction="row" gap={2}>
+            <Button className="cx-confirm" color="danger" disabled={pending}
+              onClick={() => removeClientCredentials(connection)}>
+              Remove for this provider
+            </Button>
+            <Button variant="outline" disabled={pending}
+              onClick={() => setConfirmRemoveClient(false)}>
+              Keep credentials
+            </Button>
+          </Stack>
+        </>
+      )}
+    </Screen>
   )
 }
 
@@ -789,24 +723,20 @@ function BrowserSignInScreen({ ctx }) {
   const connection = byId.get(view.id)
   if (!connection) return <ListScreen ctx={ctx} />
   return (
-    <>
-      <Header
-        ctx={ctx}
-        title={`Sign in to ${connection.name}`}
-        subtitle="Open the provider's approval page"
-        back={{ name: 'detail', id: connection.id }}
-      />
-      <div className="cx-scroll">
-        <div className="cx-notice cx-notice--accent">
-          Your browser blocked the automatic sign-in window. Open it directly,
-          approve access, then return here.
-        </div>
-        <a className="cx-btn cx-btn--primary cx-google-open"
-          href={view.authorizeUrl} target="_blank" rel="noopener noreferrer">
-          Open sign-in
-        </a>
+    <Screen
+      ctx={ctx}
+      title={`Sign in to ${connection.name}`}
+      subtitle="Open the provider's approval page"
+      back={{ name: 'detail', id: connection.id }}
+    >
+      <Note>
+        Your browser blocked the automatic sign-in window. Open it directly,
+        approve access, then return here.
+      </Note>
+      <div>
+        <Button href={view.authorizeUrl} target="_blank" rel="noopener noreferrer">Open sign-in</Button>
       </div>
-    </>
+    </Screen>
   )
 }
 
@@ -1015,179 +945,151 @@ function GoogleSignInScreen({ ctx }) {
   }
 
   return (
-    <>
-      <Header
-        ctx={ctx}
-        title={phase === 'project' ? 'Choose a project' : 'Sign in with Google'}
-        subtitle={connection.name}
-        back={{ name: 'detail', id: connection.id }}
-      />
-      <div className="cx-scroll">
-        {phase === 'link' && reuseSources.length > 0 && !showFresh ? (
-          // Reuse stays one tap when there is one source. Multiple sources may
-          // hold different credentials, so let the owner choose explicitly.
-          <>
-            <div className="cx-notice cx-notice--accent">
-              {reuseSources.length === 1
-                ? "You're already signed in to Google — reuse it for this service too. No approval needed; just pick a project next."
-                : "You have more than one Google sign-in available. Choose which connection to reuse from; no new approval is needed."}
-            </div>
-            {reuseSources.length === 1 ? (
-              <button type="button"
-                className="cx-btn cx-btn--primary cx-google-open"
-                disabled={busy}
-                onClick={() => reuse(reuseSources[0])}>
+    <Screen
+      ctx={ctx}
+      title={phase === 'project' ? 'Choose a project' : 'Sign in with Google'}
+      subtitle={connection.name}
+      back={{ name: 'detail', id: connection.id }}
+    >
+      {phase === 'link' && reuseSources.length > 0 && !showFresh ? (
+        // Reuse stays one tap when there is one source. Multiple sources may
+        // hold different credentials, so let the owner choose explicitly.
+        <>
+          <Note>
+            {reuseSources.length === 1
+              ? "You're already signed in to Google — reuse it for this service too. No approval needed; just pick a project next."
+              : "You have more than one Google sign-in available. Choose which connection to reuse from; no new approval is needed."}
+          </Note>
+          {reuseSources.length === 1 ? (
+            <div>
+              <Button disabled={busy} onClick={() => reuse(reuseSources[0])}>
                 {reusingId === reuseSources[0].connector_id
                   ? 'Connecting…' : 'Use your Google account'}
-              </button>
-            ) : (
-              <div className="cx-project-list">
-                {reuseSources.map(source => {
-                  const sourceProject = byId.get(source.connector_id)?.user_project
-                  return (
-                    <button key={source.connector_id} type="button"
-                      className="cx-btn cx-btn--primary"
-                      disabled={busy}
-                      onClick={() => reuse(source)}>
-                      {reusingId === source.connector_id
-                        ? 'Connecting…'
-                        : `Reuse sign-in from ${source.name}${sourceProject
-                          ? ` · ${sourceProject}` : ''}`}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-            <button type="button" className="cx-linklike cx-fresh-toggle"
-              disabled={busy}
-              onClick={() => setShowFresh(true)}>
+              </Button>
+            </div>
+          ) : (
+            <List className="cx-rows" label="Google sign-ins">
+              {reuseSources.map(source => (
+                <ListRow key={source.connector_id} wrap chevron
+                  disabled={busy}
+                  onClick={() => reuse(source)}
+                  title={reusingId === source.connector_id
+                    ? 'Connecting…' : `Reuse sign-in from ${source.name}`}
+                  subtitle={byId.get(source.connector_id)?.user_project} />
+              ))}
+            </List>
+          )}
+          <div>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setShowFresh(true)}>
               Use a different Google account
-            </button>
-          </>
-        ) : phase === 'link' ? (
-          <>
-            {reuseSources.length > 0 && (
-              <button type="button" className="cx-linklike cx-fresh-toggle"
-                onClick={() => setShowFresh(false)}>
-                ← Reuse an existing Google sign-in
-              </button>
-            )}
-            <div className="cx-notice cx-notice--accent">
-              Open the Google sign-in page, approve access, then paste the code
-              Google shows you here. There is no OAuth app to create — this
-              uses Google's own sign-in.
-            </div>
-            {startError ? (
-              <div className="cx-notice cx-notice--danger">
-                {startError}{' '}
-                <button type="button" className="cx-linklike"
-                  onClick={() => {
-                    setStartError('')
-                    setStartAttempt(current => current + 1)
-                  }}>
-                  Try again
-                </button>
-              </div>
-            ) : (
-              <a className={`cx-btn cx-btn--primary cx-google-open${authUrl ? '' : ' is-disabled'}`}
-                href={authUrl || undefined}
-                target="_blank" rel="noopener noreferrer"
-                aria-disabled={!authUrl}
-                onClick={event => {
-                  if (!authUrl) event.preventDefault()
-                  else setShowFresh(true)
-                }}>
-                {authUrl ? 'Open Google sign-in' : 'Preparing…'}
-              </a>
-            )}
-            <form className="cx-form" onSubmit={connect}>
-              <label className="cx-field">
-                <span>Code from Google</span>
-                <input type="text" inputMode="text" autoComplete="off"
-                  placeholder="Paste the code here"
-                  value={code}
-                  onChange={event => setCode(event.target.value)} />
-              </label>
-              <div className="cx-form-actions">
-                <button type="submit" className="cx-btn cx-btn--primary"
-                  disabled={busy || !code.trim() || !flowState}>
-                  {busy ? 'Connecting…' : 'Connect'}
-                </button>
-              </div>
-            </form>
-          </>
-        ) : (
-          <>
-            <div className="cx-notice cx-notice--accent">
-              Choose the Google Cloud project used for API quota and billing.
-              The service's API may need enabling there, and your Google
-              account needs access. You can change this later.
-            </div>
-            {loadingProjects && (
-              <p className="cx-support-note" role="status">Loading your projects…</p>
-            )}
-            {projects.length > 0 && (
-              <div className="cx-project-list">
-                {projects.map(project => {
-                  const isCurrent = project.project_id === currentProject
-                  return (
-                    <button key={project.project_id} type="button"
-                      className="cx-project-option"
-                      disabled={busy || isCurrent}
-                      aria-current={isCurrent || undefined}
-                      onClick={() => choose(project.project_id)}>
-                      <span className="cx-project-name">
-                        {project.name}
-                        {isCurrent && <span className="cx-pill cx-pill--added">Current</span>}
-                      </span>
-                      <span className="cx-project-id">{project.project_id}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-            {projectsLoaded && projects.length === 0 && !loadingProjects && (
-              <p className="cx-support-note">
-                Couldn't list your projects automatically — enter the project ID
-                below (you'll find it in the Google Cloud console).
-              </p>
-            )}
-            <form className="cx-form"
-              onSubmit={event => { event.preventDefault(); choose(projectInput) }}>
-              <label className="cx-field">
-                <span>
-                  {projects.length > 0 ? 'Or enter a project ID' : 'Project ID'}
-                </span>
-                <input type="text" inputMode="text" autoComplete="off"
-                  placeholder="my-project-123"
-                  value={projectInput}
-                  onChange={event => setProjectInput(event.target.value)} />
-              </label>
-              <div className="cx-form-actions">
-                <button type="submit" className="cx-btn cx-btn--primary"
-                  disabled={busy || !projectInput.trim()}>
-                  {busy ? 'Saving…' : 'Use this project'}
-                </button>
-              </div>
-            </form>
-          </>
-        )}
-        {error && (
-          <div className="cx-notice cx-notice--danger">
-            {error}
-            {phase === 'link' && (
-              <>
-                {' '}
-                <button type="button" className="cx-linklike"
-                  onClick={restartFreshSignIn}>
-                  Restart sign-in
-                </button>
-              </>
-            )}
+            </Button>
           </div>
-        )}
-      </div>
-    </>
+        </>
+      ) : phase === 'link' ? (
+        <>
+          {reuseSources.length > 0 && (
+            <div>
+              <Button variant="outline" size="sm" icon={<ArrowLeft />} onClick={() => setShowFresh(false)}>
+                Reuse an existing Google sign-in
+              </Button>
+            </div>
+          )}
+          <Note>
+            Open the Google sign-in page, approve access, then paste the code
+            Google shows you here. There is no OAuth app to create — this
+            uses Google's own sign-in.
+          </Note>
+          {startError ? (
+            <Alert tone="danger" actions={(
+              <Button size="sm" onClick={() => {
+                setStartError('')
+                setStartAttempt(current => current + 1)
+              }}>
+                Try again
+              </Button>
+            )}>
+              {startError}
+            </Alert>
+          ) : (
+            <div>
+              <Button href={authUrl || undefined} disabled={!authUrl}
+                target={authUrl ? '_blank' : undefined} rel={authUrl ? 'noopener noreferrer' : undefined}
+                onClick={() => setShowFresh(true)}>
+                {authUrl ? 'Open Google sign-in' : 'Preparing…'}
+              </Button>
+            </div>
+          )}
+          <Stack as="form" gap={4} onSubmit={connect}>
+            <Field label="Code from Google">
+              <Input type="text" inputMode="text" autoComplete="off"
+                placeholder="Paste the code here"
+                value={code}
+                onChange={event => setCode(event.target.value)} />
+            </Field>
+            <div>
+              <Button type="submit"
+                disabled={busy || !code.trim() || !flowState}>
+                {busy ? 'Connecting…' : 'Connect'}
+              </Button>
+            </div>
+          </Stack>
+        </>
+      ) : (
+        <>
+          <Note>
+            Choose the Google Cloud project used for API quota and billing.
+            The service's API may need enabling there, and your Google
+            account needs access. You can change this later.
+          </Note>
+          {loadingProjects && (
+            <Note role="status">Loading your projects…</Note>
+          )}
+          {projects.length > 0 && (
+            <List className="cx-rows" label="Your Google Cloud projects">
+              {projects.map(project => {
+                const isCurrent = project.project_id === currentProject
+                return (
+                  <ListRow key={project.project_id} wrap
+                    disabled={busy || isCurrent} current={isCurrent}
+                    onClick={() => choose(project.project_id)}
+                    title={project.name}
+                    subtitle={<span className="cx-mono">{project.project_id}</span>}
+                    trail={isCurrent && <Badge>Current</Badge>} chevron={!isCurrent} />
+                )
+              })}
+            </List>
+          )}
+          {projectsLoaded && projects.length === 0 && !loadingProjects && (
+            <Note>
+              Couldn't list your projects automatically — enter the project ID
+              below (you'll find it in the Google Cloud console).
+            </Note>
+          )}
+          <Stack as="form" gap={4}
+            onSubmit={event => { event.preventDefault(); choose(projectInput) }}>
+            <Field label={projects.length > 0 ? 'Or enter a project ID' : 'Project ID'}>
+              <Input type="text" inputMode="text" autoComplete="off"
+                placeholder="my-project-123"
+                value={projectInput}
+                onChange={event => setProjectInput(event.target.value)} />
+            </Field>
+            <div>
+              <Button type="submit"
+                disabled={busy || !projectInput.trim()}>
+                {busy ? 'Saving…' : 'Use this project'}
+              </Button>
+            </div>
+          </Stack>
+        </>
+      )}
+      {error && (
+        <Alert tone="danger" actions={phase === 'link' && (
+          <Button size="sm" onClick={restartFreshSignIn}>Restart sign-in</Button>
+        )}>
+          {error}
+        </Alert>
+      )}
+    </Screen>
   )
 }
 
@@ -1205,70 +1107,47 @@ function SuggestionsScreen({ ctx }) {
       Number(addedUrls.has(normalizedUrl(a.url)))
       - Number(addedUrls.has(normalizedUrl(b.url))))
   return (
-    <>
-      <Header
-        ctx={ctx}
-        title="Suggestions"
-        subtitle="Provider-published services, checked when added"
-        back={{ name: 'list' }}
-      />
-      <div className="cx-scroll">
-        <input
-          type="search"
-          className="cx-search"
-          placeholder="Search suggestions…"
-          aria-label="Search suggestions"
-          autoFocus
-          value={query}
-          onChange={event => setQuery(event.target.value)}
-        />
-        {visible.length === 0 && (
-          <div className="cx-notice" role="status">
-            Nothing matches "{query.trim()}" — the agent can also add any
-            service by address from the main screen.
-          </div>
-        )}
-        {visible.map(suggestion => {
-          const added = addedUrls.has(normalizedUrl(suggestion.url))
-          return (
-            <div key={suggestion.id} className="cx-suggestion">
-              <div className="cx-suggestion-top">
-                <div className="cx-suggestion-id">
-                  {suggestion.icon && (
-                    <img className="cx-suggestion-icon" src={suggestion.icon}
-                      alt="" aria-hidden="true" />
-                  )}
-                  <div>
-                    <h2 className="cx-suggestion-name">{suggestion.name}</h2>
-                    <span className="cx-suggestion-tagline">
-                      {suggestion.tagline}
-                    </span>
-                  </div>
-                </div>
-                {added ? (
-                  <span className="cx-pill cx-pill--added">Added</span>
-                ) : (
-                  <button type="button" className="cx-btn cx-btn--primary"
-                    disabled={pending || permissionBlocked}
-                    onClick={() => open({ name: 'add', prefill: suggestion })}>
-                    Add
-                  </button>
-                )}
+    <Screen
+      ctx={ctx}
+      title="Suggestions"
+      subtitle="Provider-published services, checked when added"
+      back={{ name: 'list' }}
+    >
+      <SearchField autoFocus value={query} onChange={setQuery} label="Search suggestions" placeholder="Search suggestions…" />
+      {visible.length === 0 && (
+        <Note role="status">
+          Nothing matches "{query.trim()}" — the agent can also add any
+          service by address from the main screen.
+        </Note>
+      )}
+      <Stack as="ul" gap={2} aria-label="Suggested services">
+        {visible.map(suggestion => (
+          <Card key={suggestion.id} as="li">
+            <div className="cx-suggestion">
+              <AppIcon src={suggestion.icon} name={suggestion.name} size={34} />
+              <div className="cx-suggestion-text">
+                <h2 className="cx-suggestion-name">{suggestion.name}</h2>
+                <Note>{suggestion.tagline}</Note>
               </div>
-              <p className="cx-suggestion-detail">{suggestion.detail}</p>
-              <div className="cx-suggestion-foot">
-                <span>{suggestion.costNote}</span>
-                <span className="cx-pill">
-                  {suggestion.signIn
-                    ? 'Sign-in required'
-                    : (suggestion.needsKey ? 'Needs an API key' : 'No key needed')}
-                </span>
-              </div>
+              {addedUrls.has(normalizedUrl(suggestion.url)) ? <Badge tone="success">Added</Badge> : (
+                <Button size="sm" aria-label={`Add ${suggestion.name}`}
+                  disabled={pending || permissionBlocked}
+                  onClick={() => open({ name: 'add', prefill: suggestion })}>
+                  Add
+                </Button>
+              )}
             </div>
-          )
-        })}
-      </div>
-    </>
+            <p className="cx-suggestion-detail">{suggestion.detail}</p>
+            <span className="cx-meta">
+              {suggestion.signIn
+                ? 'Sign-in required'
+                : (suggestion.needsKey ? 'Needs an API key' : 'No key needed')}
+              {' · '}{suggestion.costNote}
+            </span>
+          </Card>
+        ))}
+      </Stack>
+    </Screen>
   )
 }
 
@@ -1516,8 +1395,7 @@ export default function Integrations({ appId, token }) {
   }
 
   return (
-    <div className="cx-root">
-      <style>{CSS}</style>
+    <>
       {/* Identity-scoped screens use id + generation: a parent re-render
           keeps the instance (typed state survives the window-focus refresh),
           but a deleted/recreated row that reuses a numeric id remounts before
@@ -1540,6 +1418,6 @@ export default function Integrations({ appId, token }) {
         )
         : view.name === 'suggestions' ? <SuggestionsScreen ctx={ctx} />
         : <ListScreen ctx={ctx} />}
-    </div>
+    </>
   )
 }
