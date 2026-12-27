@@ -102,11 +102,13 @@ function healthText(connection) {
   return 'Reachable'
 }
 
-// Green works, amber waits for the owner to sign in, red needs attention.
+// Green works, amber waits for the owner to sign in or could not be reached at
+// the last check, red needs attention.
 function healthState(connection) {
   if (connection.status === 'error') return 'error'
   if (connection.status === 'oauth_required') return 'waiting'
-  return connection.enabled ? 'success' : 'idle'
+  if (!connection.enabled) return 'idle'
+  return connection.status_detail ? 'waiting' : 'success'
 }
 
 function normalizedUrl(value) {
