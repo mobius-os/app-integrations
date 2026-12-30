@@ -7,7 +7,7 @@ const index = readFileSync(new URL('../index.jsx', import.meta.url), 'utf8')
 test('opening suggestions puts the catalog search under the keyboard', () => {
   assert.match(
     index,
-    /aria-label="Search suggestions"\s+autoFocus/,
+    /<SearchField autoFocus [^>]*onChange=\{setQuery\} label="Search suggestions"/,
     'the suggestions search should receive focus when its screen mounts',
   )
 })
